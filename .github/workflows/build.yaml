@@ -34,12 +34,17 @@ jobs:
             libopengl-dev:armhf \
             libgles-dev:armhf \
             libegl-dev:armhf \
+            libx11-dev:armhf \
+            libxt-dev:armhf \
             libsdl2-dev:armhf \
             libopenal-dev:armhf \
             libboost-filesystem-dev:armhf \
             libboost-program-options-dev:armhf \
             libboost-system-dev:armhf \
             libboost-iostreams-dev:armhf \
+            libboost-thread-dev:armhf \
+            libboost-regex-dev:armhf \
+            libboost-locale-dev:armhf \
             libbullet-dev:armhf \
             libopenscenegraph-dev:armhf \
             libmygui-dev:armhf \
@@ -49,7 +54,10 @@ jobs:
             libswscale-dev:armhf \
             libswresample-dev:armhf \
             liblz4-dev:armhf \
-            libunshield-dev:armhf
+            libunshield-dev:armhf \
+            libyaml-cpp-dev:armhf \
+            libsqlite3-dev:armhf \
+            libtinyxml-dev:armhf
 
       - name: Clone OpenMW (0.47 stable branch for GLES2 compatibility)
         run: |
