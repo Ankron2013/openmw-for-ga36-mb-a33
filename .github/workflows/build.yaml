@@ -28,7 +28,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             crossbuild-essential-armhf \
-            cmake ninja-build git pkg-config zip \
+            cmake ninja-build git pkg-config zip python3 \
             libsdl2-dev:armhf \
             libopenal-dev:armhf \
             libboost-filesystem-dev:armhf \
@@ -50,41 +50,27 @@ jobs:
           GIT_REPO=$(printf "https://%s.%s/OpenMW/openmw.git" "github" "com")
           git clone --depth 1 --branch openmw-0.47.0 "$GIT_REPO" src
 
-           - name: Apply Allwinner A33 & 2002 Look Optimizations
+      - name: Apply Allwinner A33 & 2002 Look Optimizations
         run: |
-          python3 - << 'EOF'
-          # 1. Enable small-feature culling (8px) in renderingmanager.cpp
+          python3 -c '
           rm_path = "src/apps/openmw/mwrender/renderingmanager.cpp"
-          with open(rm_path, "r") as f:
-              code = f.read()
+          code = open(rm_path).read()
           target = "mSceneRoot = new osg::Group;"
-          inject = """osg::CullStack::CullingMode cullingMode = mViewer->getCamera()->getCullingMode();
-                  cullingMode |= osg::CullStack::SMALL_FEATURE_CULLING;
-                  mViewer->getCamera()->setCullingMode(cullingMode);
-                  mViewer->getCamera()->setSmallFeatureCullingPixelSize(8.0f);
-                  mSceneRoot = new osg::Group;"""
+          inject = "osg::CullStack::CullingMode cm = mViewer->getCamera()->getCullingMode(); cm |= osg::CullStack::SMALL_FEATURE_CULLING; mViewer->getCamera()->setCullingMode(cm); mViewer->getCamera()->setSmallFeatureCullingPixelSize(8.0f); mSceneRoot = new osg::Group;"
           if target in code:
-              code = code.replace(target, inject, 1)
-              with open(rm_path, "w") as f:
-                  f.write(code)
-              print("Patched renderingmanager.cpp successfully")
+              open(rm_path, "w").write(code.replace(target, inject, 1))
+              print("Patched renderingmanager.cpp")
 
-          # 2. Batch static exterior cell geometry in scene.cpp
           sc_path = "src/apps/openmw/mwworld/scene.cpp"
-          with open(sc_path, "r") as f:
-              sc_code = f.read()
-          if "#include <osgUtil/Optimizer>" not in sc_code:
+          sc_code = open(sc_path).read()
+          if "osgUtil/Optimizer" not in sc_code:
               sc_code = "#include <osgUtil/Optimizer>\n" + sc_code
           sc_target = "mRendering->addCell(cellNode);"
-          sc_inject = """mRendering->addCell(cellNode);
-                  osgUtil::Optimizer optimizer;
-                  optimizer.optimize(cellNode, osgUtil::Optimizer::MERGE_GEOMETRY | osgUtil::Optimizer::STATIC_OBJECT_DETECTION);"""
+          sc_inject = "mRendering->addCell(cellNode); osgUtil::Optimizer opt; opt.optimize(cellNode, osgUtil::Optimizer::MERGE_GEOMETRY | osgUtil::Optimizer::STATIC_OBJECT_DETECTION);"
           if sc_target in sc_code:
-              sc_code = sc_code.replace(sc_target, sc_inject, 1)
-              with open(sc_path, "w") as f:
-                  f.write(sc_code)
-              print("Patched scene.cpp successfully")
-          EOF
+              open(sc_path, "w").write(sc_code.replace(sc_target, sc_inject, 1))
+              print("Patched scene.cpp")
+          '
 
       - name: Configure CMake for Allwinner A33 (Cortex-A7 + NEON + GLES2)
         run: |
@@ -134,3 +120,4 @@ jobs:
         with:
           name: openmw-ga36-a33
           path: openmw-ga36-a33.zip
+
