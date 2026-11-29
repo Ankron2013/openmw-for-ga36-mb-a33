@@ -10,9 +10,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Enable 32-bit armhf architecture & install cross-toolchain
+      - name: Configure armhf ports.ubuntu.com repositories & install cross-toolchain
         run: |
           sudo dpkg --add-architecture armhf
+          sudo rm -f /etc/apt/sources.list.d/*
+          cat << 'EOF' | sudo tee /etc/apt/sources.list
+          deb [arch=amd64] http://ubuntu.com jammy main restricted universe multiverse
+          deb [arch=amd64] http://ubuntu.com jammy-updates main restricted universe multiverse
+          deb [arch=amd64] http://ubuntu.com jammy-security main restricted universe multiverse
+          deb [arch=armhf] http://ubuntu.com jammy main restricted universe multiverse
+          deb [arch=armhf] http://ubuntu.com jammy-updates main restricted universe multiverse
+          deb [arch=armhf] http://ubuntu.com jammy-security main restricted universe multiverse
+          EOF
           sudo apt-get update
           sudo apt-get install -y \
             crossbuild-essential-armhf \
@@ -91,3 +100,4 @@ jobs:
         with:
           name: openmw-ga36-a33
           path: openmw-ga36-a33.zip
+
