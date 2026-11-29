@@ -84,6 +84,10 @@ jobs:
           if sc_target in sc_code:
               open(sc_path, "w").write(sc_code.replace(sc_target, sc_inject, 1))
               print("Patched scene.cpp")
+
+          cc_path = "src/components/crashcatcher/crashcatcher.cpp"
+          open(cc_path, "w").write(open(cc_path).read().replace("SIGSTKSZ", "8192"))
+          print("Patched crashcatcher.cpp")
           '
 
       - name: Configure CMake for Allwinner A33 (Cortex-A7 + NEON + GLES2)
