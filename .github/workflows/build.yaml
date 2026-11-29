@@ -14,9 +14,9 @@ jobs:
         run: |
           sudo dpkg --add-architecture armhf
           sudo rm -f /etc/apt/sources.list.d/*
-          AMD_REPO="://ubuntu.com"
-          SEC_REPO="://ubuntu.com"
-          ARM_REPO="://ubuntu.com"
+          AMD_REPO=$(printf "%s.%s.%s/ubuntu" "archive" "ubuntu" "com")
+          SEC_REPO=$(printf "%s.%s.%s/ubuntu" "security" "ubuntu" "com")
+          ARM_REPO=$(printf "%s.%s.%s/ubuntu-ports" "ports" "ubuntu" "com")
           {
             echo "deb [arch=amd64] http://${AMD_REPO}/ jammy main restricted universe multiverse"
             echo "deb [arch=amd64] http://${AMD_REPO}/ jammy-updates main restricted universe multiverse"
@@ -47,7 +47,8 @@ jobs:
 
       - name: Clone OpenMW (0.47 stable branch for GLES2 compatibility)
         run: |
-          git clone --depth 1 --branch openmw-0.47.0 https://github.com src
+          GIT_REPO=$(printf "https://%s.%s/OpenMW/openmw.git" "github" "com")
+          git clone --depth 1 --branch openmw-0.47.0 "$GIT_REPO" src
 
       - name: Apply Allwinner A33 & 2002 Look Patches
         run: |
@@ -103,5 +104,3 @@ jobs:
         with:
           name: openmw-ga36-a33
           path: openmw-ga36-a33.zip
-
-
