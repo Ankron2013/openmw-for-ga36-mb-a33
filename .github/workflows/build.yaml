@@ -29,6 +29,9 @@ jobs:
           sudo apt-get install -y \
             crossbuild-essential-armhf \
             cmake ninja-build git pkg-config zip python3 \
+            libgl-dev:armhf \
+            libgles-dev:armhf \
+            libegl-dev:armhf \
             libsdl2-dev:armhf \
             libopenal-dev:armhf \
             libboost-filesystem-dev:armhf \
@@ -83,6 +86,7 @@ jobs:
             -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
             -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
             -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+            -DOpenGL_GL_PREFERENCE=GLVND \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -ffast-math -fomit-frame-pointer" \
             -DCMAKE_CXX_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -ffast-math -fomit-frame-pointer" \
@@ -112,7 +116,7 @@ jobs:
             found=$(find /usr/lib/arm-linux-gnueabihf /lib/arm-linux-gnueabihf -name "$lib" 2>/dev/null | head -n 1)
             if [ -n "$found" ]; then cp -L "$found" dist/ports/openmw/libs/; fi
           done
-          rm -f dist/ports/openmw/libs/libc.so* dist/ports/openmw/libs/libm.so* dist/ports/openmw/libs/libpthread.so* dist/ports/openmw/libs/libdl.so* dist/ports/openmw/libs/libGLES* dist/ports/openmw/libs/libEGL*
+          rm -f dist/ports/openmw/libs/libc.so* dist/ports/openmw/libs/libm.so* dist/ports/openmw/libs/libpthread.so* dist/ports/openmw/libs/libdl.so* dist/ports/openmw/libs/libGLES* dist/ports/openmw/libs/libEGL* dist/ports/openmw/libs/libGL.so* dist/ports/openmw/libs/libGLX* dist/ports/openmw/libs/libOpenGL*
           cd dist && zip -r ../openmw-ga36-a33.zip ports/
 
       - name: Upload Ready-to-Test Handheld Zip
@@ -120,4 +124,3 @@ jobs:
         with:
           name: openmw-ga36-a33
           path: openmw-ga36-a33.zip
-
