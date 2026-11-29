@@ -50,11 +50,41 @@ jobs:
           GIT_REPO=$(printf "https://%s.%s/OpenMW/openmw.git" "github" "com")
           git clone --depth 1 --branch openmw-0.47.0 "$GIT_REPO" src
 
-      - name: Apply Allwinner A33 & 2002 Look Patches
+           - name: Apply Allwinner A33 & 2002 Look Optimizations
         run: |
-          if [ -d "patches" ]; then
-            cd src && git apply ../patches/*.patch
-          fi
+          python3 - << 'EOF'
+          # 1. Enable small-feature culling (8px) in renderingmanager.cpp
+          rm_path = "src/apps/openmw/mwrender/renderingmanager.cpp"
+          with open(rm_path, "r") as f:
+              code = f.read()
+          target = "mSceneRoot = new osg::Group;"
+          inject = """osg::CullStack::CullingMode cullingMode = mViewer->getCamera()->getCullingMode();
+                  cullingMode |= osg::CullStack::SMALL_FEATURE_CULLING;
+                  mViewer->getCamera()->setCullingMode(cullingMode);
+                  mViewer->getCamera()->setSmallFeatureCullingPixelSize(8.0f);
+                  mSceneRoot = new osg::Group;"""
+          if target in code:
+              code = code.replace(target, inject, 1)
+              with open(rm_path, "w") as f:
+                  f.write(code)
+              print("Patched renderingmanager.cpp successfully")
+
+          # 2. Batch static exterior cell geometry in scene.cpp
+          sc_path = "src/apps/openmw/mwworld/scene.cpp"
+          with open(sc_path, "r") as f:
+              sc_code = f.read()
+          if "#include <osgUtil/Optimizer>" not in sc_code:
+              sc_code = "#include <osgUtil/Optimizer>\n" + sc_code
+          sc_target = "mRendering->addCell(cellNode);"
+          sc_inject = """mRendering->addCell(cellNode);
+                  osgUtil::Optimizer optimizer;
+                  optimizer.optimize(cellNode, osgUtil::Optimizer::MERGE_GEOMETRY | osgUtil::Optimizer::STATIC_OBJECT_DETECTION);"""
+          if sc_target in sc_code:
+              sc_code = sc_code.replace(sc_target, sc_inject, 1)
+              with open(sc_path, "w") as f:
+                  f.write(sc_code)
+              print("Patched scene.cpp successfully")
+          EOF
 
       - name: Configure CMake for Allwinner A33 (Cortex-A7 + NEON + GLES2)
         run: |
