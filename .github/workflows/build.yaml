@@ -1,0 +1,93 @@
+name: Build OpenMW for GA36-MB (Allwinner A33)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-armhf:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enable 32-bit armhf architecture & install cross-toolchain
+        run: |
+          sudo dpkg --add-architecture armhf
+          sudo apt-get update
+          sudo apt-get install -y \
+            crossbuild-essential-armhf \
+            cmake ninja-build git pkg-config zip \
+            libsdl2-dev:armhf \
+            libopenal-dev:armhf \
+            libboost-filesystem-dev:armhf \
+            libboost-program-options-dev:armhf \
+            libboost-system-dev:armhf \
+            libboost-iostreams-dev:armhf \
+            libbullet-dev:armhf \
+            libopenscenegraph-dev:armhf \
+            libmygui-dev:armhf \
+            libavcodec-dev:armhf \
+            libavformat-dev:armhf \
+            libavutil-dev:armhf \
+            libswscale-dev:armhf \
+            libswresample-dev:armhf \
+            liblz4-dev:armhf
+
+      - name: Clone OpenMW (0.47 stable branch for GLES2 compatibility)
+        run: |
+          git clone --depth 1 --branch openmw-0.47.0 https://github.com src
+
+      - name: Apply Allwinner A33 & 2002 Look Patches
+        run: |
+          if [ -d "patches" ]; then
+            cd src && git apply ../patches/*.patch
+          fi
+
+      - name: Configure CMake for Allwinner A33 (Cortex-A7 + NEON + GLES2)
+        run: |
+          cmake -S src -B build -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=armv7l \
+            -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
+            -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
+            -DCMAKE_FIND_ROOT_PATH=/usr/arm-linux-gnueabihf \
+            -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+            -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
+            -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -ffast-math -fomit-frame-pointer" \
+            -DCMAKE_CXX_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -ffast-math -fomit-frame-pointer" \
+            -DBUILD_OPENCS=OFF \
+            -DBUILD_LAUNCHER=OFF \
+            -DBUILD_WIZARD=OFF \
+            -DBUILD_ESSIMPORTER=OFF \
+            -DBUILD_BSATOOL=OFF \
+            -DBUILD_ESMTOOL=OFF \
+            -DBUILD_NIFTEST=OFF \
+            -DOPENMW_USE_SYSTEM_BULLET=ON
+
+      - name: Compile OpenMW
+        run: ninja -C build -j$(nproc)
+
+      - name: Package for GA36-MB (goodluckOS)
+        run: |
+          mkdir -p dist/ports/openmw/libs
+          cp build/openmw dist/ports/openmw/
+          cp -r build/resources dist/ports/openmw/
+          cp ports/OpenMW.sh dist/ports/
+          chmod +x dist/ports/OpenMW.sh
+          cp ports/openmw/openmw.cfg dist/ports/openmw/
+          cp ports/openmw/settings.cfg dist/ports/openmw/
+          ldd_libs=$(arm-linux-gnueabihf-readelf -d build/openmw | grep NEEDED | awk -F'[][]' '{print $2}')
+          for lib in $ldd_libs; do
+            found=$(find /usr/lib/arm-linux-gnueabihf /lib/arm-linux-gnueabihf -name "$lib" 2>/dev/null | head -n 1)
+            if [ -n "$found" ]; then cp -L "$found" dist/ports/openmw/libs/; fi
+          done
+          rm -f dist/ports/openmw/libs/libc.so* dist/ports/openmw/libs/libm.so* dist/ports/openmw/libs/libpthread.so* dist/ports/openmw/libs/libdl.so* dist/ports/openmw/libs/libGLES* dist/ports/openmw/libs/libEGL*
+          cd dist && zip -r ../openmw-ga36-a33.zip ports/
+
+      - name: Upload Ready-to-Test Handheld Zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: openmw-ga36-a33
+          path: openmw-ga36-a33.zip
