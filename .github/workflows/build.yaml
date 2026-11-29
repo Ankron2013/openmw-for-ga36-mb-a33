@@ -86,7 +86,7 @@ jobs:
               print("Patched scene.cpp")
 
           cc_path = "src/components/crashcatcher/crashcatcher.cpp"
-          open(cc_path, "w").write(open(cc_path).read().replace("SIGSTKSZ", "8192"))
+          open(cc_path, "w").write(open(cc_path).read().replace("altstack[SIGSTKSZ]", "altstack[8192]"))
           print("Patched crashcatcher.cpp")
           '
 
