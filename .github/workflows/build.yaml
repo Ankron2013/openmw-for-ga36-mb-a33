@@ -48,7 +48,8 @@ jobs:
             libavutil-dev:armhf \
             libswscale-dev:armhf \
             libswresample-dev:armhf \
-            liblz4-dev:armhf
+            liblz4-dev:armhf \
+            libunshield-dev:armhf
 
       - name: Clone OpenMW (0.47 stable branch for GLES2 compatibility)
         run: |
@@ -79,6 +80,7 @@ jobs:
 
       - name: Configure CMake for Allwinner A33 (Cortex-A7 + NEON + GLES2)
         run: |
+          PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig \
           cmake -S src -B build -G Ninja \
             -DCMAKE_SYSTEM_NAME=Linux \
             -DCMAKE_SYSTEM_PROCESSOR=armv7l \
