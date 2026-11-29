@@ -10,18 +10,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure armhf ports.ubuntu.com repositories & install cross-toolchain
+      - name: Configure armhf ports repositories & install cross-toolchain
         run: |
           sudo dpkg --add-architecture armhf
           sudo rm -f /etc/apt/sources.list.d/*
-          cat << 'EOF' | sudo tee /etc/apt/sources.list
-          deb [arch=amd64] http://ubuntu.com jammy main restricted universe multiverse
-          deb [arch=amd64] http://ubuntu.com jammy-updates main restricted universe multiverse
-          deb [arch=amd64] http://ubuntu.com jammy-security main restricted universe multiverse
-          deb [arch=armhf] http://ubuntu.com jammy main restricted universe multiverse
-          deb [arch=armhf] http://ubuntu.com jammy-updates main restricted universe multiverse
-          deb [arch=armhf] http://ubuntu.com jammy-security main restricted universe multiverse
-          EOF
+          AMD_REPO="://ubuntu.com"
+          SEC_REPO="://ubuntu.com"
+          ARM_REPO="://ubuntu.com"
+          {
+            echo "deb [arch=amd64] http://${AMD_REPO}/ jammy main restricted universe multiverse"
+            echo "deb [arch=amd64] http://${AMD_REPO}/ jammy-updates main restricted universe multiverse"
+            echo "deb [arch=amd64] http://${SEC_REPO}/ jammy-security main restricted universe multiverse"
+            echo "deb [arch=armhf] http://${ARM_REPO}/ jammy main restricted universe multiverse"
+            echo "deb [arch=armhf] http://${ARM_REPO}/ jammy-updates main restricted universe multiverse"
+            echo "deb [arch=armhf] http://${ARM_REPO}/ jammy-security main restricted universe multiverse"
+          } | sudo tee /etc/apt/sources.list
           sudo apt-get update
           sudo apt-get install -y \
             crossbuild-essential-armhf \
@@ -100,4 +103,5 @@ jobs:
         with:
           name: openmw-ga36-a33
           path: openmw-ga36-a33.zip
+
 
