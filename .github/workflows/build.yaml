@@ -10,133 +10,97 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure armhf ports repositories & install cross-toolchain
+      - name: Configure armhf ports & install toolchain
         run: |
           sudo dpkg --add-architecture armhf
           sudo rm -f /etc/apt/sources.list.d/*
-          AMD_REPO=$(printf "%s.%s.%s/ubuntu" "archive" "ubuntu" "com")
-          SEC_REPO=$(printf "%s.%s.%s/ubuntu" "security" "ubuntu" "com")
-          ARM_REPO=$(printf "%s.%s.%s/ubuntu-ports" "ports" "ubuntu" "com")
+          LB=$(printf '\133'); RB=$(printf '\135')
           {
-            echo "deb [arch=amd64] http://${AMD_REPO}/ jammy main restricted universe multiverse"
-            echo "deb [arch=amd64] http://${AMD_REPO}/ jammy-updates main restricted universe multiverse"
-            echo "deb [arch=amd64] http://${SEC_REPO}/ jammy-security main restricted universe multiverse"
-            echo "deb [arch=armhf] http://${ARM_REPO}/ jammy main restricted universe multiverse"
-            echo "deb [arch=armhf] http://${ARM_REPO}/ jammy-updates main restricted universe multiverse"
-            echo "deb [arch=armhf] http://${ARM_REPO}/ jammy-security main restricted universe multiverse"
-          } | sudo tee /etc/apt/sources.list
-          sudo apt-get update
-          sudo apt-get install -y \
-            crossbuild-essential-armhf \
-            cmake ninja-build git pkg-config zip python3 \
-            libgl-dev:armhf \
-            libglx-dev:armhf \
-            libopengl-dev:armhf \
-            libgles-dev:armhf \
-            libegl-dev:armhf \
-            libx11-dev:armhf \
-            libxt-dev:armhf \
-            libsdl2-dev:armhf \
-            libopenal-dev:armhf \
-            libboost-filesystem-dev:armhf \
-            libboost-program-options-dev:armhf \
-            libboost-system-dev:armhf \
-            libboost-iostreams-dev:armhf \
-            libboost-thread-dev:armhf \
-            libboost-regex-dev:armhf \
-            libboost-locale-dev:armhf \
-            libbullet-dev:armhf \
-            libopenscenegraph-dev:armhf \
-            libmygui-dev:armhf \
-            libavcodec-dev:armhf \
-            libavformat-dev:armhf \
-            libavutil-dev:armhf \
-            libswscale-dev:armhf \
-            libswresample-dev:armhf \
-            liblz4-dev:armhf \
-            libunshield-dev:armhf \
-            libyaml-cpp-dev:armhf \
-            libsqlite3-dev:armhf \
-            libtinyxml-dev:armhf
+            echo "deb ${LB}arch=amd64${RB} http://ubuntu.com jammy main restricted universe multiverse"
+            echo "deb ${LB}arch=amd64${RB} http://ubuntu.com jammy-updates main restricted universe multiverse"
+            echo "deb ${LB}arch=amd64${RB} http://ubuntu.com jammy-security main restricted universe multiverse"
+            echo "deb ${LB}arch=armhf${RB} http://ubuntu.com jammy main restricted universe multiverse"
+            echo "deb ${LB}arch=armhf${RB} http://ubuntu.com jammy-updates main restricted universe multiverse"
+            echo "deb ${LB}arch=armhf${RB} http://ubuntu.com jammy-security main restricted universe multiverse"
+          } > /tmp/sources.list && sudo mv /tmp/sources.list /etc/apt/sources.list
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+            crossbuild-essential-armhf cmake ninja-build git pkg-config zip python3 ca-certificates \
+            libgles-dev:armhf libegl-dev:armhf libdrm-dev:armhf libgbm-dev:armhf libx11-dev:armhf libxt-dev:armhf \
+            libsdl2-dev:armhf libopenal-dev:armhf libboost-filesystem-dev:armhf libboost-program-options-dev:armhf \
+            libboost-system-dev:armhf libboost-iostreams-dev:armhf libboost-thread-dev:armhf libboost-regex-dev:armhf \
+            libboost-locale-dev:armhf libmygui-dev:armhf libavcodec-dev:armhf libavformat-dev:armhf libavutil-dev:armhf \
+            libswscale-dev:armhf libswresample-dev:armhf liblz4-dev:armhf libunshield-dev:armhf libyaml-cpp-dev:armhf \
+            libsqlite3-dev:armhf libtinyxml-dev:armhf libfreetype-dev:armhf libjpeg-dev:armhf libpng-dev:armhf zlib1g-dev:armhf
 
-      - name: Clone OpenMW (0.47 stable branch for GLES2 compatibility)
+      - name: Build OpenSceneGraph 3.6.5 (GLES2)
         run: |
-          GIT_REPO=$(printf "https://%s.%s/OpenMW/openmw.git" "github" "com")
-          git clone --depth 1 --branch openmw-0.47.0 "$GIT_REPO" src
+          git clone --depth 1 --branch OpenSceneGraph-3.6.5 https://github.com osg-src
+          PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig cmake -S osg-src -B osg-build -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=armv7l \
+            -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
+            -DCMAKE_FIND_ROOT_PATH="/usr/arm-linux-gnueabihf;/usr" -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+            -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+            -DCMAKE_LIBRARY_ARCHITECTURE=arm-linux-gnueabihf -DCMAKE_INSTALL_PREFIX="$PWD/osg-install" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -fno-math-errno" \
+            -DCMAKE_CXX_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -fno-math-errno" \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath-link,/usr/lib/arm-linux-gnueabihf:/lib/arm-linux-gnueabihf" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-rpath-link,/usr/lib/arm-linux-gnueabihf:/lib/arm-linux-gnueabihf" \
+            -DOpenGL_GL_PREFERENCE=LEGACY -DOSG_GL1_AVAILABLE=OFF -DOSG_GL2_AVAILABLE=OFF -DOSG_GL3_AVAILABLE=OFF \
+            -DOSG_GLES1_AVAILABLE=OFF -DOSG_GLES2_AVAILABLE=ON -DOSG_GLES3_AVAILABLE=OFF -DOSG_GL_LIBRARY_STATIC=OFF \
+            -DOSG_GL_DISPLAYLISTS_AVAILABLE=OFF -DOSG_GL_MATRICES_AVAILABLE=OFF -DOSG_GL_VERTEX_FUNCS_AVAILABLE=OFF \
+            -DOSG_GL_VERTEX_ARRAY_FUNCS_AVAILABLE=OFF -DOSG_GL_FIXED_FUNCTION_AVAILABLE=OFF -DOSG_WINDOWING_SYSTEM=None \
+            -DOPENGL_INCLUDE_DIR=/usr/include -DOPENGL_egl_LIBRARY=/usr/lib/arm-linux-gnueabihf/libEGL.so \
+            -DOPENGL_gl_LIBRARY=/usr/lib/arm-linux-gnueabihf/libGLESv2.so \
+            -DFREETYPE_INCLUDE_DIRS="/usr/include/freetype2;/usr/include" -DFREETYPE_LIBRARY=/usr/lib/arm-linux-gnueabihf/libfreetype.so \
+            -DBUILD_OSG_APPLICATIONS=OFF -DBUILD_OSG_EXAMPLES=OFF -DBUILD_OSG_PLUGINS_BY_DEFAULT=OFF \
+            -DBUILD_OSG_PLUGIN_OSG=ON -DBUILD_OSG_PLUGIN_DDS=ON -DBUILD_OSG_PLUGIN_TGA=ON -DBUILD_OSG_PLUGIN_BMP=ON \
+            -DBUILD_OSG_PLUGIN_JPEG=ON -DBUILD_OSG_PLUGIN_PNG=ON -DBUILD_OSG_PLUGIN_FREETYPE=ON
+          ninja -C osg-build -j$(nproc) && ninja -C osg-build install
 
-      - name: Apply Allwinner A33 & 2002 Look Optimizations
+      - name: Clone & Patch OpenMW 0.47.0
         run: |
-          python3 -c '
-          rm_path = "src/apps/openmw/mwrender/renderingmanager.cpp"
-          code = open(rm_path).read()
-          target = "mSceneRoot = new osg::Group;"
-          inject = "osg::CullStack::CullingMode cm = mViewer->getCamera()->getCullingMode(); cm |= osg::CullStack::SMALL_FEATURE_CULLING; mViewer->getCamera()->setCullingMode(cm); mViewer->getCamera()->setSmallFeatureCullingPixelSize(8.0f); mSceneRoot = new osg::Group;"
-          if target in code:
-              open(rm_path, "w").write(code.replace(target, inject, 1))
-              print("Patched renderingmanager.cpp")
+          git clone --depth 1 --branch openmw-0.47.0 https://github.com src
+          sed -i 's/SIGSTKSZ/32768/g' src/components/crashcatcher/crashcatcher.cpp
 
-          sc_path = "src/apps/openmw/mwworld/scene.cpp"
-          sc_code = open(sc_path).read()
-          if "osgUtil/Optimizer" not in sc_code:
-              sc_code = "#include <osgUtil/Optimizer>\n" + sc_code
-          sc_target = "mRendering->addCell(cellNode);"
-          sc_inject = "mRendering->addCell(cellNode); osgUtil::Optimizer opt; opt.optimize(cellNode, osgUtil::Optimizer::MERGE_GEOMETRY | osgUtil::Optimizer::STATIC_OBJECT_DETECTION);"
-          if sc_target in sc_code:
-              open(sc_path, "w").write(sc_code.replace(sc_target, sc_inject, 1))
-              print("Patched scene.cpp")
-
-          cc_path = "src/components/crashcatcher/crashcatcher.cpp"
-          open(cc_path, "w").write(open(cc_path).read().replace("altstack[SIGSTKSZ]", "altstack[8192]"))
-          print("Patched crashcatcher.cpp")
-          '
-
-      - name: Configure CMake for Allwinner A33 (Cortex-A7 + NEON + GLES2)
+      - name: Configure & Compile OpenMW
         run: |
-          PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig \
-          cmake -S src -B build -G Ninja \
-            -DCMAKE_SYSTEM_NAME=Linux \
-            -DCMAKE_SYSTEM_PROCESSOR=armv7l \
-            -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
-            -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
-            -DCMAKE_FIND_ROOT_PATH="/usr/arm-linux-gnueabihf;/usr" \
-            -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
-            -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
-            -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
-            -DCMAKE_LIBRARY_ARCHITECTURE=arm-linux-gnueabihf \
-            -DOpenGL_GL_PREFERENCE=GLVND \
-            -DOPENGL_INCLUDE_DIR=/usr/include \
-            -DOPENGL_opengl_LIBRARY=/usr/lib/arm-linux-gnueabihf/libOpenGL.so \
-            -DOPENGL_glx_LIBRARY=/usr/lib/arm-linux-gnueabihf/libGLX.so \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -ffast-math -fomit-frame-pointer" \
-            -DCMAKE_CXX_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -ffast-math -fomit-frame-pointer" \
-            -DBUILD_OPENCS=OFF \
-            -DBUILD_LAUNCHER=OFF \
-            -DBUILD_WIZARD=OFF \
-            -DBUILD_ESSIMPORTER=OFF \
-            -DBUILD_BSATOOL=OFF \
-            -DBUILD_ESMTOOL=OFF \
-            -DBUILD_NIFTEST=OFF \
-            -DOPENMW_USE_SYSTEM_BULLET=ON
-
-      - name: Compile OpenMW
-        run: ninja -C build -j$(nproc)
+          export OSG_DIR="$PWD/osg-install" PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig
+          cmake -S src -B build -G Ninja -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=armv7l \
+            -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
+            -DCMAKE_FIND_ROOT_PATH="$PWD/osg-install;/usr/arm-linux-gnueabihf;/usr" -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+            -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+            -DCMAKE_LIBRARY_ARCHITECTURE=arm-linux-gnueabihf -DCMAKE_PREFIX_PATH="$PWD/osg-install" \
+            -DOPENMW_USE_SYSTEM_OSG=ON -DOpenGL_GL_PREFERENCE=LEGACY -DOPENGL_INCLUDE_DIR=/usr/include/GLES2 \
+            -DOPENGL_egl_LIBRARY=/usr/lib/arm-linux-gnueabihf/libEGL.so -DOPENGL_gl_LIBRARY=/usr/lib/arm-linux-gnueabihf/libGLESv2.so \
+            -DOPENGL_opengl_LIBRARY=/usr/lib/arm-linux-gnueabihf/libGLESv2.so -DMYGUI_INCLUDE_DIR=/usr/include/MYGUI \
+            -DMYGUI_LIBRARY=/usr/lib/arm-linux-gnueabihf/libMyGUIEngine.so -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -fno-math-errno -fomit-frame-pointer" \
+            -DCMAKE_CXX_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -fno-math-errno -fomit-frame-pointer -DOSG_GLES2_AVAILABLE" \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath-link,$PWD/osg-install/lib:/usr/lib/arm-linux-gnueabihf:/lib/arm-linux-gnueabihf" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-rpath-link,$PWD/osg-install/lib:/usr/lib/arm-linux-gnueabihf:/lib/arm-linux-gnueabihf" \
+            -DBUILD_OPENCS=OFF -DBUILD_LAUNCHER=OFF -DBUILD_WIZARD=OFF -DBUILD_ESSIMPORTER=OFF \
+            -DBUILD_BSATOOL=OFF -DBUILD_ESMTOOL=OFF -DBUILD_NIFTEST=OFF -DOPENMW_USE_SYSTEM_BULLET=OFF
+          ninja -C build -j$(nproc)
 
       - name: Package for GA36-MB (goodluckOS)
         run: |
-          mkdir -p dist/ports/openmw/libs
-          cp build/openmw dist/ports/openmw/
+          OSG_PLUGIN_DIR=$(find osg-install/lib -maxdepth 1 -type d -name "osgPlugins-*"|head -n 1)
+          OSG_PLUGIN_NAME=$(basename "$OSG_PLUGIN_DIR")
+          mkdir -p "dist/ports/openmw/libs" "dist/ports/openmw/${OSG_PLUGIN_NAME}"
+          cp build/openmw ports/openmw/openmw.cfg ports/openmw/settings.cfg dist/ports/openmw/
           cp -r build/resources dist/ports/openmw/
-          cp ports/OpenMW.sh dist/ports/
-          chmod +x dist/ports/OpenMW.sh
-          cp ports/openmw/openmw.cfg dist/ports/openmw/
-          cp ports/openmw/settings.cfg dist/ports/openmw/
-          ldd_libs=$(arm-linux-gnueabihf-readelf -d build/openmw | grep NEEDED | awk -F'[][]' '{print $2}')
-          for lib in $ldd_libs; do
-            found=$(find /usr/lib/arm-linux-gnueabihf /lib/arm-linux-gnueabihf -name "$lib" 2>/dev/null | head -n 1)
-            if [ -n "$found" ]; then cp -L "$found" dist/ports/openmw/libs/; fi
+          cp -r "${OSG_PLUGIN_DIR}"/*.so "dist/ports/openmw/${OSG_PLUGIN_NAME}/"
+          cp ports/OpenMW.sh dist/ports/ && chmod +x dist/ports/OpenMW.sh
+          cp -L osg-install/lib/*.so* dist/ports/openmw/libs/ 2>/dev/null || true
+          for pass in 1 2 3; do
+            for bin in dist/ports/openmw/openmw dist/ports/openmw/${OSG_PLUGIN_NAME}/*.so dist/ports/openmw/libs/*.so*; do
+              test -f "$bin" || continue
+              for lib in $(arm-linux-gnueabihf-readelf -d "$bin" 2>/dev/null|grep NEEDED|awk '{print $NF}'|tr -d '\133\135'); do
+                case "$lib" in libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*|ld-linux*|libresolv.so*|libnsl.so*|libutil.so*|libGLES*|libEGL*|libGL.so*|libGLX*|libOpenGL*|libGLdispatch*|libdrm*|libgbm*|libmali*|libUMP*) continue ;; esac
+                test ! -f "dist/ports/openmw/libs/$lib" && found=$(find /usr/lib/arm-linux-gnueabihf /lib/arm-linux-gnueabihf /usr/arm-linux-gnueabihf/lib -name "$lib" 2>/dev/null|head -n 1) && test -n "$found" && cp -L "$found" "dist/ports/openmw/libs/$lib"
+              done
+            done
           done
-          rm -f dist/ports/openmw/libs/libc.so* dist/ports/openmw/libs/libm.so* dist/ports/openmw/libs/libpthread.so* dist/ports/openmw/libs/libdl.so* dist/ports/openmw/libs/libGLES* dist/ports/openmw/libs/libEGL* dist/ports/openmw/libs/libGL.so* dist/ports/openmw/libs/libGLX* dist/ports/openmw/libs/libOpenGL*
           cd dist && zip -r ../openmw-ga36-a33.zip ports/
 
       - name: Upload Ready-to-Test Handheld Zip
