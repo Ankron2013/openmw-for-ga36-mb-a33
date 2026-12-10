@@ -146,12 +146,36 @@ jobs:
           chmod +x dist/ports/OpenMW.sh
           cp ports/openmw/openmw.cfg dist/ports/openmw/
           cp ports/openmw/settings.cfg dist/ports/openmw/
-          ldd_libs=$(arm-linux-gnueabihf-readelf -d build/openmw | grep NEEDED | awk -F'[][]' '{print $2}')
-          for lib in $ldd_libs; do
-            found=$(find /usr/lib/arm-linux-gnueabihf /lib/arm-linux-gnueabihf -name "$lib" 2>/dev/null | head -n 1)
-            if [ -n "$found" ]; then cp -L "$found" dist/ports/openmw/libs/; fi
-          done
-          rm -f dist/ports/openmw/libs/libc.so* dist/ports/openmw/libs/libm.so* dist/ports/openmw/libs/libpthread.so* dist/ports/openmw/libs/libdl.so* dist/ports/openmw/libs/libGLES* dist/ports/openmw/libs/libEGL* dist/ports/openmw/libs/libGL.so* dist/ports/openmw/libs/libGLX* dist/ports/openmw/libs/libOpenGL*
+
+          # Recursively copy ALL direct and nested armhf .so dependencies
+          copy_deps() {
+            local bin="$1"
+            local libs=$(arm-linux-gnueabihf-readelf -d "$bin" 2>/dev/null | grep NEEDED | awk -F'[][]' '{print $2}')
+            for lib in $libs; do
+              if [ ! -f "dist/ports/openmw/libs/$lib" ]; then
+                found=$(find /usr/lib/arm-linux-gnueabihf /lib/arm-linux-gnueabihf -name "$lib" 2>/dev/null | head -n 1)
+                if [ -n "$found" ]; then
+                  cp -L "$found" "dist/ports/openmw/libs/$lib"
+                  copy_deps "dist/ports/openmw/libs/$lib"
+                fi
+              fi
+            done
+          }
+          copy_deps build/openmw
+
+          # Remove core system/GPU libs so goodluckOS uses its own glibc & Mali/gl4es drivers
+          rm -f dist/ports/openmw/libs/libc.so* \
+                dist/ports/openmw/libs/libm.so* \
+                dist/ports/openmw/libs/libpthread.so* \
+                dist/ports/openmw/libs/libdl.so* \
+                dist/ports/openmw/libs/librt.so* \
+                dist/ports/openmw/libs/libresolv.so* \
+                dist/ports/openmw/libs/libGLES* \
+                dist/ports/openmw/libs/libEGL* \
+                dist/ports/openmw/libs/libGL.so* \
+                dist/ports/openmw/libs/libGLX* \
+                dist/ports/openmw/libs/libOpenGL*
+
           cd dist && zip -r ../openmw-ga36-a33.zip ports/
 
       - name: Upload Ready-to-Test Handheld Zip
