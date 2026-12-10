@@ -14,8 +14,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-openmw-armhf-${{ github.run_id }}
-          restore-keys: ccache-openmw-armhf-
+          key: ccache-openmw-armhf-o2-${{ github.run_id }}
+          restore-keys: ccache-openmw-armhf-o2-
 
       - name: Configure armhf ports repositories & install cross-toolchain
         run: |
@@ -82,16 +82,6 @@ jobs:
               open(rm_path, "w").write(code.replace(target, inject, 1))
               print("Patched renderingmanager.cpp")
 
-          sc_path = "src/apps/openmw/mwworld/scene.cpp"
-          sc_code = open(sc_path).read()
-          if "osgUtil/Optimizer" not in sc_code:
-              sc_code = "#include <osgUtil/Optimizer>\n" + sc_code
-          sc_target = "mRendering->addCell(cellNode);"
-          sc_inject = "mRendering->addCell(cellNode); osgUtil::Optimizer opt; opt.optimize(cellNode, osgUtil::Optimizer::MERGE_GEOMETRY | osgUtil::Optimizer::STATIC_OBJECT_DETECTION);"
-          if sc_target in sc_code:
-              open(sc_path, "w").write(sc_code.replace(sc_target, sc_inject, 1))
-              print("Patched scene.cpp")
-
           cc_path = "src/components/crashcatcher/crashcatcher.cpp"
           open(cc_path, "w").write(open(cc_path).read().replace("altstack[SIGSTKSZ]", "altstack[8192]"))
 
@@ -103,7 +93,7 @@ jobs:
               print("Stubbed crashCatcherInstall in debugging.cpp")
           '
 
-      - name: Configure CMake for Allwinner A33 (Cortex-A7 + NEON + GLES2)
+      - name: Configure CMake for Allwinner A33 (Safe Cortex-A7 + NEON + GLES2)
         run: |
           PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig \
           cmake -S src -B build -G Ninja \
@@ -123,8 +113,8 @@ jobs:
             -DOPENGL_opengl_LIBRARY=/usr/lib/arm-linux-gnueabihf/libOpenGL.so \
             -DOPENGL_glx_LIBRARY=/usr/lib/arm-linux-gnueabihf/libGLX.so \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -ffast-math -fomit-frame-pointer" \
-            -DCMAKE_CXX_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O3 -ffast-math -fomit-frame-pointer" \
+            -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O2" \
+            -DCMAKE_CXX_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O2" \
             -DBUILD_OPENCS=OFF \
             -DBUILD_LAUNCHER=OFF \
             -DBUILD_WIZARD=OFF \
@@ -142,6 +132,7 @@ jobs:
           mkdir -p dist/ports/openmw/libs
           cp build/openmw dist/ports/openmw/
           cp -r build/resources dist/ports/openmw/
+          cp -r /usr/lib/arm-linux-gnueabihf/osgPlugins-3.6.5 dist/ports/openmw/libs/
           cp ports/OpenMW.sh dist/ports/
           chmod +x dist/ports/OpenMW.sh
           cp ports/openmw/openmw.cfg dist/ports/openmw/
@@ -163,13 +154,20 @@ jobs:
           }
           copy_deps build/openmw
 
-          # Remove core system/GPU libs so goodluckOS uses its own glibc & Mali/gl4es drivers
+          # Remove core system/GPU/SDL libs so goodluckOS uses its own native glibc, SDL2 & Mali/Lima drivers
           rm -f dist/ports/openmw/libs/libc.so* \
                 dist/ports/openmw/libs/libm.so* \
                 dist/ports/openmw/libs/libpthread.so* \
                 dist/ports/openmw/libs/libdl.so* \
                 dist/ports/openmw/libs/librt.so* \
                 dist/ports/openmw/libs/libresolv.so* \
+                dist/ports/openmw/libs/libstdc++.so* \
+                dist/ports/openmw/libs/libgcc_s.so* \
+                dist/ports/openmw/libs/libSDL2* \
+                dist/ports/openmw/libs/libdrm* \
+                dist/ports/openmw/libs/libgbm* \
+                dist/ports/openmw/libs/libglapi* \
+                dist/ports/openmw/libs/libwayland* \
                 dist/ports/openmw/libs/libGLES* \
                 dist/ports/openmw/libs/libEGL* \
                 dist/ports/openmw/libs/libGL.so* \
