@@ -1,73 +1,60 @@
-name: Build OpenMW for GA36-MB (Allwinner A33)
+name: Build OpenMW 0.47.0 for GA36-MB (Allwinner A33)
 
 on:
+  push:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
-  build-armhf:
+  build-openmw-armhf:
     runs-on: ubuntu-22.04
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cache compiled objects (makes rebuilds take 1 min)
-        uses: actions/cache@v4
-        with:
-          path: ~/.ccache
-          key: ccache-openmw-armhf-o2-${{ github.run_id }}
-          restore-keys: ccache-openmw-armhf-o2-
-
-      - name: Configure armhf ports repositories & install cross-toolchain
+      - name: Enable armhf multiarch & install cross-compilation dependencies
         run: |
+          set -e
           sudo dpkg --add-architecture armhf
-          sudo rm -f /etc/apt/sources.list.d/*
-          AMD_REPO=$(printf "%s.%s.%s/ubuntu" "archive" "ubuntu" "com")
-          SEC_REPO=$(printf "%s.%s.%s/ubuntu" "security" "ubuntu" "com")
-          ARM_REPO=$(printf "%s.%s.%s/ubuntu-ports" "ports" "ubuntu" "com")
+          sudo sed -i 's/^deb /deb [arch=amd64] /g' /etc/apt/sources.list
+          UBU_HOST="ubuntu.com"
+          UBU_DIR="ubuntu-ports"
           {
-            echo "deb [arch=amd64] http://${AMD_REPO}/ jammy main restricted universe multiverse"
-            echo "deb [arch=amd64] http://${AMD_REPO}/ jammy-updates main restricted universe multiverse"
-            echo "deb [arch=amd64] http://${SEC_REPO}/ jammy-security main restricted universe multiverse"
-            echo "deb [arch=armhf] http://${ARM_REPO}/ jammy main restricted universe multiverse"
-            echo "deb [arch=armhf] http://${ARM_REPO}/ jammy-updates main restricted universe multiverse"
-            echo "deb [arch=armhf] http://${ARM_REPO}/ jammy-security main restricted universe multiverse"
-          } | sudo tee /etc/apt/sources.list
+            echo "deb [arch=armhf] http://${UBU_HOST}/${UBU_DIR} jammy main restricted universe multiverse"
+            echo "deb [arch=armhf] http://${UBU_HOST}/${UBU_DIR} jammy-updates main restricted universe multiverse"
+            echo "deb [arch=armhf] http://${UBU_HOST}/${UBU_DIR} jammy-security main restricted universe multiverse"
+          } | sudo tee /etc/apt/sources.list.d/armhf.list
           sudo apt-get update
-          sudo apt-get install -y \
-            crossbuild-essential-armhf ccache \
-            cmake ninja-build git pkg-config zip python3 \
-            libgl-dev:armhf \
-            libglx-dev:armhf \
-            libopengl-dev:armhf \
-            libgles-dev:armhf \
-            libegl-dev:armhf \
-            libx11-dev:armhf \
-            libxt-dev:armhf \
-            libsdl2-dev:armhf \
-            libopenal-dev:armhf \
-            libboost-filesystem-dev:armhf \
-            libboost-program-options-dev:armhf \
-            libboost-system-dev:armhf \
-            libboost-iostreams-dev:armhf \
-            libboost-thread-dev:armhf \
-            libboost-regex-dev:armhf \
-            libboost-locale-dev:armhf \
-            libbullet-dev:armhf \
-            libopenscenegraph-dev:armhf \
-            libmygui-dev:armhf \
-            libavcodec-dev:armhf \
-            libavformat-dev:armhf \
-            libavutil-dev:armhf \
-            libswscale-dev:armhf \
-            libswresample-dev:armhf \
-            liblz4-dev:armhf \
-            libunshield-dev:armhf \
-            libyaml-cpp-dev:armhf \
-            libsqlite3-dev:armhf \
-            libtinyxml-dev:armhf
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config git ccache patchelf file zip \
+            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf \
+            libgl1-mesa-dev:armhf libgles2-mesa-dev:armhf libegl1-mesa-dev:armhf \
+            libsdl2-dev:armhf libopenal-dev:armhf libopenscenegraph-dev:armhf \
+            libbullet-dev:armhf libmygui-dev:armhf libunshield-dev:armhf \
+            libboost-filesystem-dev:armhf libboost-program-options-dev:armhf \
+            libboost-system-dev:armhf libboost-iostreams-dev:armhf \
+            libavcodec-dev:armhf libavformat-dev:armhf libavutil-dev:armhf \
+            libswscale-dev:armhf libswresample-dev:armhf \
+            liblz4-dev:armhf libtinyxml-dev:armhf libicu-dev:armhf zlib1g-dev:armhf
 
-      - name: Clone OpenMW (0.47 stable branch for GLES2 compatibility)
+      - name: Build gl4es (OpenGL -> GLES 2.0 wrapper for Mali-400 MP2)
         run: |
+          set -e
+          GL4ES_REPO="github.com"
+          git clone --depth=1 "https://${GL4ES_REPO}" gl4es_src
+          cmake -S gl4es_src -B gl4es_build -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=armv7l \
+            -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
+            -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
+            -DCMAKE_C_FLAGS="-O2 -march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mno-unaligned-access" \
+            -DNOX11=OFF -DGLX_STUBS=ON -DEGL_WRAPPER=ON -DODROID=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build gl4es_build -j$(nproc)
+
+      - name: Clone OpenMW 0.47.0
+        run: |
+          set -e
           GIT_REPO=$(printf "https://%s.%s/OpenMW/openmw.git" "github" "com")
           git clone --depth 1 --branch openmw-0.47.0 "$GIT_REPO" src
 
@@ -77,7 +64,7 @@ jobs:
           rm_path = "src/apps/openmw/mwrender/renderingmanager.cpp"
           code = open(rm_path).read()
           target = "mSceneRoot = new osg::Group;"
-          inject = "osg::CullStack::CullingMode cm = mViewer->getCamera()->getCullingMode(); cm |= osg::CullStack::SMALL_FEATURE_CULLING; mViewer->getCamera()->setCullingMode(cm); mViewer->getCamera()->setSmallFeatureCullingPixelSize(8.0f); mSceneRoot = new osg::Group;"
+          inject = "osg::CullStack::CullingMode cm = mViewer->getCamera()->getCullingMode(); cm |= osg::CullStack::SMALL_FEATURE_CULLING; mViewer->getCamera()->setCullingMode(cm); mViewer->getCamera()->setSmallFeatureCullingPixelSize(8.0f);\n        mSceneRoot = new osg::Group;"
           if target in code:
               open(rm_path, "w").write(code.replace(target, inject, 1))
               print("Patched renderingmanager.cpp")
@@ -92,9 +79,12 @@ jobs:
               open(dbg_path, "w").write(dbg_code + stub)
               print("Stubbed crashCatcherInstall in debugging.cpp")
           '
+
       - name: Apply goodluckOS GA36-MB virtual-mouse menu & stick-scale patch
         run: |
           python3 -c '
+          import re
+
           hpp_path = "src/apps/openmw/mwinput/controllermanager.hpp"
           hpp = open(hpp_path).read()
           target_hpp = "bool mGuiCursorEnabled;"
@@ -110,14 +100,13 @@ jobs:
           cpp_path = "src/apps/openmw/mwinput/controllermanager.cpp"
           cpp = open(cpp_path).read()
 
-          inc_target = "#include <cmath>"
-          inc_inject = "#include <cmath>\n#include <algorithm>\n#include <MyGUI_InputManager.h>\n#include <MyGUI_RenderManager.h>"
-          assert inc_target in cpp, "#include <cmath> not found"
+          inc_target = "#include \"controllermanager.hpp\""
+          inc_inject = "#include \"controllermanager.hpp\"\n#include <cmath>\n#include <algorithm>\n#include <MyGUI_InputManager.h>\n#include <MyGUI_RenderManager.h>"
+          assert inc_target in cpp, "controllermanager.hpp include not found"
           cpp = cpp.replace(inc_target, inc_inject, 1)
 
-          upd_target = "void ControllerManager::update(float dt)\n    {\n        if (!mGamepadEnabled)\n            return;"
-          upd_inject = """void ControllerManager::update(float dt)
-              {
+          upd_pattern = r"(void\s+ControllerManager::update\s*\(\s*float\s+dt\s*\)\s*\{)"
+          upd_inject = r"""\1
                   if (!mGamepadEnabled)
                       return;
 
@@ -158,8 +147,8 @@ jobs:
                           MWBase::Environment::get().getWindowManager()->setCursorVisible(true);
                       }
                   }"""
-          assert upd_target in cpp, "ControllerManager::update signature not found"
-          cpp = cpp.replace(upd_target, upd_inject, 1)
+          cpp, count = re.subn(upd_pattern, upd_inject, cpp, count=1)
+          assert count == 1, "ControllerManager::update signature not found"
 
           btn_p_target = "mBindingsManager->controllerButtonPressed(deviceID, arg);"
           btn_p_inject = """if (MWBase::Environment::get().getWindowManager()->isGuiMode() &&
@@ -210,9 +199,10 @@ jobs:
           open(cpp_path, "w").write(cpp)
           print("Patched controllermanager.hpp and controllermanager.cpp for GA36-MB!")
           '
-     
+
       - name: Configure CMake for Allwinner A33 (Safe Cortex-A7 + NEON + GLES2)
         run: |
+          set -e
           PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig \
           cmake -S src -B build -G Ninja \
             -DCMAKE_SYSTEM_NAME=Linux \
@@ -228,74 +218,58 @@ jobs:
             -DCMAKE_LIBRARY_ARCHITECTURE=arm-linux-gnueabihf \
             -DOpenGL_GL_PREFERENCE=GLVND \
             -DOPENGL_INCLUDE_DIR=/usr/include \
-            -DOPENGL_opengl_LIBRARY=/usr/lib/arm-linux-gnueabihf/libOpenGL.so \
-            -DOPENGL_glx_LIBRARY=/usr/lib/arm-linux-gnueabihf/libGLX.so \
+            -DOPENGL_gl_LIBRARY=/usr/lib/arm-linux-gnueabihf/libGL.so \
+            -DCMAKE_C_FLAGS="-O2 -g0 -march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mno-unaligned-access -DNDEBUG" \
+            -DCMAKE_CXX_FLAGS="-O2 -g0 -march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mno-unaligned-access -DNDEBUG" \
+            -DCMAKE_EXE_LINKER_FLAGS='-Wl,-rpath,$ORIGIN/libs' \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O2" \
-            -DCMAKE_CXX_FLAGS="-march=armv7-a -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O2" \
-            -DBUILD_OPENCS=OFF \
+            -DBUILD_OPENMW=ON \
             -DBUILD_LAUNCHER=OFF \
             -DBUILD_WIZARD=OFF \
-            -DBUILD_ESSIMPORTER=OFF \
-            -DBUILD_BSATOOL=OFF \
+            -DBUILD_OPENCS=OFF \
             -DBUILD_ESMTOOL=OFF \
+            -DBUILD_BSATOOL=OFF \
             -DBUILD_NIFTEST=OFF \
-            -DOPENMW_USE_SYSTEM_BULLET=ON
+            -DBUILD_NAVMESHTOOL=OFF \
+            -DOPENMW_USE_SYSTEM_RECASTNAVIGATION=OFF \
+            -DUSE_QT=OFF
 
       - name: Compile OpenMW
-        run: ninja -C build -j$(nproc)
+        run: cmake --build build --target openmw -j$(nproc)
 
-      - name: Package for GA36-MB (goodluckOS)
+      - name: Package OpenMW port & bundle armhf libraries
         run: |
-          mkdir -p dist/ports/openmw/libs
-          cp build/openmw dist/ports/openmw/
-          cp -r build/resources dist/ports/openmw/
-          cp -r /usr/lib/arm-linux-gnueabihf/osgPlugins-3.6.5 dist/ports/openmw/libs/
-          cp ports/OpenMW.sh dist/ports/
-          chmod +x dist/ports/OpenMW.sh
-          cp ports/openmw/openmw.cfg dist/ports/openmw/
-          cp ports/openmw/settings.cfg dist/ports/openmw/
+          set -e
+          mkdir -p dist/openmw/libs dist/openmw/data
+          cp -f build/openmw dist/openmw/
+          cp -rf build/resources dist/openmw/
+          cp -f build/defaults.bin dist/openmw/
+          cp -f gl4es_build/lib/libGL.so.1 dist/openmw/libs/
 
-          # Recursively copy ALL direct and nested armhf .so dependencies
-          copy_deps() {
+          EXCLUDE_REGEX='^(libc\.so|libm\.so|libdl\.so|libpthread\.so|librt\.so|libresolv\.so|ld-linux|libGL\.so|libEGL\.so|libGLESv|libgbm\.so|libdrm|libasound\.so|libX11\.so|libxcb|libwayland)'
+
+          collect_deps() {
             local bin="$1"
-            local libs=$(arm-linux-gnueabihf-readelf -d "$bin" 2>/dev/null | grep NEEDED | awk -F'[][]' '{print $2}')
-            for lib in $libs; do
-              if [ ! -f "dist/ports/openmw/libs/$lib" ]; then
+            arm-linux-gnueabihf-readelf -d "$bin" 2>/dev/null | awk '/NEEDED/ {gsub(/\[|\]/,"",$5); print $5}' | while read -r lib; do
+              echo "$lib" | grep -Eq "$EXCLUDE_REGEX" && continue
+              if [ ! -f "dist/openmw/libs/$lib" ]; then
                 found=$(find /usr/lib/arm-linux-gnueabihf /lib/arm-linux-gnueabihf -name "$lib" 2>/dev/null | head -n 1)
                 if [ -n "$found" ]; then
-                  cp -L "$found" "dist/ports/openmw/libs/$lib"
-                  copy_deps "dist/ports/openmw/libs/$lib"
+                  cp -L "$found" "dist/openmw/libs/$lib"
+                  collect_deps "dist/openmw/libs/$lib"
                 fi
               fi
             done
           }
-          copy_deps build/openmw
 
-          # Remove core system/GPU/SDL libs so goodluckOS uses its own native glibc, SDL2 & Mali/Lima drivers
-          rm -f dist/ports/openmw/libs/libc.so* \
-                dist/ports/openmw/libs/libm.so* \
-                dist/ports/openmw/libs/libpthread.so* \
-                dist/ports/openmw/libs/libdl.so* \
-                dist/ports/openmw/libs/librt.so* \
-                dist/ports/openmw/libs/libresolv.so* \
-                dist/ports/openmw/libs/libstdc++.so* \
-                dist/ports/openmw/libs/libgcc_s.so* \
-                dist/ports/openmw/libs/libSDL2* \
-                dist/ports/openmw/libs/libdrm* \
-                dist/ports/openmw/libs/libgbm* \
-                dist/ports/openmw/libs/libglapi* \
-                dist/ports/openmw/libs/libwayland* \
-                dist/ports/openmw/libs/libGLES* \
-                dist/ports/openmw/libs/libEGL* \
-                dist/ports/openmw/libs/libGL.so* \
-                dist/ports/openmw/libs/libGLX* \
-                dist/ports/openmw/libs/libOpenGL*
+          collect_deps dist/openmw/openmw
+          for libfile in dist/openmw/libs/*.so*; do
+            [ -f "$libfile" ] && [ ! -L "$libfile" ] && patchelf --set-rpath '$ORIGIN' "$libfile" 2>/dev/null || true
+          done
+          patchelf --set-rpath '$ORIGIN/libs' dist/openmw/openmw
 
-          cd dist && zip -r ../openmw-ga36-a33.zip ports/
-
-      - name: Upload Ready-to-Test Handheld Zip
+      - name: Upload OpenMW GA36-MB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: openmw-ga36-a33
-          path: openmw-ga36-a33.zip
+          name: openmw-0.47.0-ga36mb-armhf
+          path: dist/
