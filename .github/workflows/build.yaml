@@ -94,9 +94,123 @@ jobs:
           '
       - name: Apply goodluckOS GA36-MB virtual-mouse menu & stick-scale patch
         run: |
-          cd src
-          patch -p1 --fuzz=3 --ignore-whitespace < "${GITHUB_WORKSPACE}/patches/0001-glos-gamepad-menu-cursor.patch"
+          python3 -c '
+          hpp_path = "src/apps/openmw/mwinput/controllermanager.hpp"
+          hpp = open(hpp_path).read()
+          target_hpp = "bool mGuiCursorEnabled;"
+          inject_hpp = """bool mGuiCursorEnabled;
+                  float mGlosCursorVelX = 0.0f;
+                  float mGlosCursorVelY = 0.0f;
+                  float mGlosCursorAccumX = 0.0f;
+                  float mGlosCursorAccumY = 0.0f;
+                  bool mGlosPrevGuiMode = false;"""
+          assert target_hpp in hpp, "mGuiCursorEnabled not found in controllermanager.hpp"
+          open(hpp_path, "w").write(hpp.replace(target_hpp, inject_hpp, 1))
 
+          cpp_path = "src/apps/openmw/mwinput/controllermanager.cpp"
+          cpp = open(cpp_path).read()
+
+          inc_target = "#include <cmath>"
+          inc_inject = "#include <cmath>\n#include <algorithm>\n#include <MyGUI_InputManager.h>\n#include <MyGUI_RenderManager.h>"
+          assert inc_target in cpp, "#include <cmath> not found"
+          cpp = cpp.replace(inc_target, inc_inject, 1)
+
+          upd_target = "void ControllerManager::update(float dt)\n    {\n        if (!mGamepadEnabled)\n            return;"
+          upd_inject = """void ControllerManager::update(float dt)
+              {
+                  if (!mGamepadEnabled)
+                      return;
+
+                  bool guiMode = MWBase::Environment::get().getWindowManager()->isGuiMode();
+                  if (guiMode != mGlosPrevGuiMode)
+                  {
+                      mGlosPrevGuiMode = guiMode;
+                      mGamepadGuiCursorEnabled = guiMode;
+                      MWBase::Environment::get().getWindowManager()->setCursorVisible(guiMode);
+                      if (!guiMode)
+                      {
+                          mGlosCursorVelX = 0.0f;
+                          mGlosCursorVelY = 0.0f;
+                          mGlosCursorAccumX = 0.0f;
+                          mGlosCursorAccumY = 0.0f;
+                      }
+                  }
+
+                  if (guiMode && (mGlosCursorVelX != 0.0f || mGlosCursorVelY != 0.0f))
+                  {
+                      float clampedDt = std::min(dt, 0.1f);
+                      mGlosCursorAccumX += mGlosCursorVelX * 480.0f * clampedDt;
+                      mGlosCursorAccumY += mGlosCursorVelY * 480.0f * clampedDt;
+                      int dx = static_cast<int>(mGlosCursorAccumX);
+                      int dy = static_cast<int>(mGlosCursorAccumY);
+                      mGlosCursorAccumX -= dx;
+                      mGlosCursorAccumY -= dy;
+                      if (dx != 0 || dy != 0)
+                      {
+                          const MyGUI::IntPoint& pos = MyGUI::InputManager::getInstance().getMousePosition();
+                          int maxW = static_cast<int>(MyGUI::RenderManager::getInstance().getViewSize().width);
+                          int maxH = static_cast<int>(MyGUI::RenderManager::getInstance().getViewSize().height);
+                          if (maxW <= 0) maxW = 640;
+                          if (maxH <= 0) maxH = 480;
+                          int nx = std::max(0, std::min(maxW - 1, pos.left + dx));
+                          int ny = std::max(0, std::min(maxH - 1, pos.top + dy));
+                          MyGUI::InputManager::getInstance().injectMouseMove(nx, ny, 0);
+                          MWBase::Environment::get().getWindowManager()->setCursorVisible(true);
+                      }
+                  }"""
+          assert upd_target in cpp, "ControllerManager::update signature not found"
+          cpp = cpp.replace(upd_target, upd_inject, 1)
+
+          btn_p_target = "mBindingsManager->controllerButtonPressed(deviceID, arg);"
+          btn_p_inject = """if (MWBase::Environment::get().getWindowManager()->isGuiMode() &&
+                      (arg.button == SDL_CONTROLLER_BUTTON_B || arg.button == SDL_CONTROLLER_BUTTON_A))
+                  {
+                      const MyGUI::IntPoint& pos = MyGUI::InputManager::getInstance().getMousePosition();
+                      MyGUI::InputManager::getInstance().injectMousePress(pos.left, pos.top, MyGUI::MouseButton::Left);
+                      return;
+                  }
+                  mBindingsManager->controllerButtonPressed(deviceID, arg);"""
+          assert btn_p_target in cpp, "controllerButtonPressed call not found"
+          cpp = cpp.replace(btn_p_target, btn_p_inject, 1)
+
+          btn_r_target = "mBindingsManager->controllerButtonReleased(deviceID, arg);"
+          btn_r_inject = """if (MWBase::Environment::get().getWindowManager()->isGuiMode() &&
+                      (arg.button == SDL_CONTROLLER_BUTTON_B || arg.button == SDL_CONTROLLER_BUTTON_A))
+                  {
+                      const MyGUI::IntPoint& pos = MyGUI::InputManager::getInstance().getMousePosition();
+                      MyGUI::InputManager::getInstance().injectMouseRelease(pos.left, pos.top, MyGUI::MouseButton::Left);
+                      return;
+                  }
+                  mBindingsManager->controllerButtonReleased(deviceID, arg);"""
+          assert btn_r_target in cpp, "controllerButtonReleased call not found"
+          cpp = cpp.replace(btn_r_target, btn_r_inject, 1)
+
+          axis_target = "mBindingsManager->controllerAxisMoved(arg);"
+          axis_inject = """float norm = (arg.value / 32767.0f) * 1.5f;
+                  if (std::abs(norm) < mDeadZone)
+                      norm = 0.0f;
+                  else
+                      norm = std::max(-1.0f, std::min(1.0f, norm));
+
+                  if (MWBase::Environment::get().getWindowManager()->isGuiMode())
+                  {
+                      if (arg.axis == SDL_CONTROLLER_AXIS_LEFTX || arg.axis == SDL_CONTROLLER_AXIS_RIGHTX)
+                          mGlosCursorVelX = norm;
+                      else if (arg.axis == SDL_CONTROLLER_AXIS_LEFTY || arg.axis == SDL_CONTROLLER_AXIS_RIGHTY)
+                          mGlosCursorVelY = norm;
+                      return;
+                  }
+
+                  SDL_ControllerAxisEvent scaledArg = arg;
+                  scaledArg.value = static_cast<Sint16>(norm * 32767.0f);
+                  mBindingsManager->controllerAxisMoved(scaledArg);"""
+          assert axis_target in cpp, "controllerAxisMoved call not found"
+          cpp = cpp.replace(axis_target, axis_inject, 1)
+
+          open(cpp_path, "w").write(cpp)
+          print("Patched controllermanager.hpp and controllermanager.cpp for GA36-MB!")
+          '
+     
       - name: Configure CMake for Allwinner A33 (Safe Cortex-A7 + NEON + GLES2)
         run: |
           PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig \
