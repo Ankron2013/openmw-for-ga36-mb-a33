@@ -19,4 +19,4 @@ First playable beta release of **OpenMW 0.47.0** compiled for 32-bit `armhf` (`C
 4. Launch **OpenMW** from the **Ports** menu on your GA36-MB.
 
 ### Does this project use AI
-Yes.IM commited to Learning vulkan currently thats why
+Yes. Im commited to Learning vulkan currently thats why.
