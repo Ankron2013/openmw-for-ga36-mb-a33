@@ -15,11 +15,13 @@ First playable beta release of **OpenMW 0.47.0** compiled for 32-bit `armhf` (`C
 ### How to Install
 1. Extract the folder downloaded from releases and open the folder with the same name as the zip file downloaded and copy `OpenMW.sh` and the `openmw/` folder into `/home/player/ports/` (`GA36MB\HOME\ports\`).
 2. Copy your legally owned *Morrowind* `Data Files` (`Morrowind.esm`, `Morrowind.bsa`, `Music/`, `Sound/`, `Video/`, etc.) into `/home/player/ports/openmw/data/`.(Create if not there)
-3. Launch **OpenMW** from the **Ports** menu on your GA36-MB.
+3. Create a puppy shortcut file too.
+4. Launch **OpenMW** from the **Ports** menu on your GA36-MB.
 
 ### Attention!
 Play the morrowind on openmw version 0.47.0 until you are in the open world.
 Otherwise you will be stuck in the begenning.
 Copy the contents of `Documents/My Games/OpenMW/saves` to the saves folder in the openmw folder on the device.
+
 ### Does this project use AI
 Yes. Im commited to Learning vulkan currently thats why.
