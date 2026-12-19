@@ -21,7 +21,8 @@ First playable beta release of **OpenMW 0.47.0** compiled for 32-bit `armhf` (`C
 ### Attention!
 Play the morrowind on openmw version 0.47.0 until you are in the open world.
 Otherwise you will be stuck in the begenning.
-Copy the contents of `Documents/My Games/OpenMW/saves` to the saves folder in the openmw folder on the device.
+Copy the contents of `Documents/My Games/OpenMW/saves` to the saves folder in the openmw folder on the device.Also set controller to true in settings.cfg
+I forgot to turn it on android accidently uploaded it like that.
 
 ### Does this project use AI
 Yes. Im commited to Learning vulkan currently thats why.
