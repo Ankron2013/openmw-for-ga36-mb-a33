@@ -92,6 +92,10 @@ jobs:
               open(dbg_path, "w").write(dbg_code + stub)
               print("Stubbed crashCatcherInstall in debugging.cpp")
           '
+      - name: Apply goodluckOS GA36-MB virtual-mouse menu & stick-scale patch
+        run: |
+          cd src
+          patch -p1 --fuzz=3 --ignore-whitespace < "${GITHUB_WORKSPACE}/patches/0001-glos-gamepad-menu-cursor.patch"
 
       - name: Configure CMake for Allwinner A33 (Safe Cortex-A7 + NEON + GLES2)
         run: |
