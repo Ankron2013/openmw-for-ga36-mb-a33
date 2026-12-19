@@ -1,0 +1,133 @@
+--- a/apps/openmw/mwinput/controllermanager.hpp
++++ b/apps/openmw/mwinput/controllermanager.hpp
+@@ -66,6 +66,11 @@ namespace MWInput
+         float mGamepadZoom;
+         bool mGamepadGuiCursorEnabled;
+         bool mGuiCursorEnabled;
++        float mGlosCursorVelX = 0.0f;
++        float mGlosCursorVelY = 0.0f;
++        float mGlosCursorAccumX = 0.0f;
++        float mGlosCursorAccumY = 0.0f;
++        bool mGlosPrevGuiMode = false;
+ 
+         std::map<SDL_GameControllerButton, int> mButtonMap;
+         std::map<SDL_GameControllerAxis, int> mAxisMap;
+--- a/apps/openmw/mwinput/controllermanager.cpp
++++ b/apps/openmw/mwinput/controllermanager.cpp
+@@ -1,6 +1,8 @@
+ #include "controllermanager.hpp"
+ 
+ #include <cmath>
++#include <algorithm>
++#include <MyGUI_InputManager.h>
+ 
+ #include <components/debug/debuglog.hpp>
+ #include <components/sdlutil/sdlmappings.hpp>
+@@ -160,6 +162,48 @@ namespace MWInput
+     void ControllerManager::update(float dt)
+     {
+         if (!mGamepadEnabled)
+             return;
++
++        bool guiMode = MWBase::Environment::get().getWindowManager()->isGuiMode();
++        if (guiMode != mGlosPrevGuiMode)
++        {
++            mGlosPrevGuiMode = guiMode;
++            mGamepadGuiCursorEnabled = guiMode;
++            MWBase::Environment::get().getWindowManager()->setCursorVisible(guiMode);
++            if (!guiMode)
++            {
++                mGlosCursorVelX = 0.0f;
++                mGlosCursorVelY = 0.0f;
++                mGlosCursorAccumX = 0.0f;
++                mGlosCursorAccumY = 0.0f;
++            }
++        }
++
++        if (guiMode && (mGlosCursorVelX != 0.0f || mGlosCursorVelY != 0.0f))
++        {
++            float clampedDt = std::min(dt, 0.1f);
++            mGlosCursorAccumX += mGlosCursorVelX * 480.0f * clampedDt;
++            mGlosCursorAccumY += mGlosCursorVelY * 480.0f * clampedDt;
++            int dx = static_cast<int>(mGlosCursorAccumX);
++            int dy = static_cast<int>(mGlosCursorAccumY);
++            mGlosCursorAccumX -= dx;
++            mGlosCursorAccumY -= dy;
++            if (dx != 0 || dy != 0)
++            {
++                const MyGUI::IntPoint& pos = MyGUI::InputManager::getInstance().getMousePosition();
++                int maxW = MWBase::Environment::get().getWindowManager()->getScalingFactor() > 0
++                    ? static_cast<int>(MyGUI::RenderManager::getInstance().getViewSize().width) : 640;
++                int maxH = MWBase::Environment::get().getWindowManager()->getScalingFactor() > 0
++                    ? static_cast<int>(MyGUI::RenderManager::getInstance().getViewSize().height) : 480;
++                int nx = std::max(0, std::min(maxW - 1, pos.left + dx));
++                int ny = std::max(0, std::min(maxH - 1, pos.top + dy));
++                MyGUI::InputManager::getInstance().injectMouseMove(nx, ny, 0);
++                MWBase::Environment::get().getWindowManager()->setCursorVisible(true);
++            }
++        }
+     }
+ 
+     void ControllerManager::buttonPressed(int deviceID, const SDL_ControllerButtonEvent& arg)
+@@ -167,6 +211,17 @@ namespace MWInput
+         if (!mGamepadEnabled)
+             return;
+ 
++        if (MWBase::Environment::get().getWindowManager()->isGuiMode())
++        {
++            if (arg.button == SDL_CONTROLLER_BUTTON_B || arg.button == SDL_CONTROLLER_BUTTON_A)
++            {
++                const MyGUI::IntPoint& pos = MyGUI::InputManager::getInstance().getMousePosition();
++                MyGUI::InputManager::getInstance().injectMousePress(pos.left, pos.top, MyGUI::MouseButton::Left);
++                return;
++            }
++        }
++
+         mBindingsManager->controllerButtonPressed(deviceID, arg);
+     }
+ 
+@@ -175,6 +230,17 @@ namespace MWInput
+         if (!mGamepadEnabled)
+             return;
+ 
++        if (MWBase::Environment::get().getWindowManager()->isGuiMode())
++        {
++            if (arg.button == SDL_CONTROLLER_BUTTON_B || arg.button == SDL_CONTROLLER_BUTTON_A)
++            {
++                const MyGUI::IntPoint& pos = MyGUI::InputManager::getInstance().getMousePosition();
++                MyGUI::InputManager::getInstance().injectMouseRelease(pos.left, pos.top, MyGUI::MouseButton::Left);
++                return;
++            }
++        }
++
+         mBindingsManager->controllerButtonReleased(deviceID, arg);
+     }
+ 
+@@ -183,6 +249,26 @@ namespace MWInput
+         if (!mGamepadEnabled)
+             return;
+ 
++        // Scale GA36-MB sticks (hardware reaches ~2/3 range) with radial deadzone
++        float norm = (arg.value / 32767.0f) * 1.5f;
++        if (std::abs(norm) < mDeadZone)
++            norm = 0.0f;
++        else
++            norm = std::max(-1.0f, std::min(1.0f, norm));
++
++        if (MWBase::Environment::get().getWindowManager()->isGuiMode())
++        {
++            if (arg.axis == SDL_CONTROLLER_AXIS_LEFTX || arg.axis == SDL_CONTROLLER_AXIS_RIGHTX)
++                mGlosCursorVelX = norm;
++            else if (arg.axis == SDL_CONTROLLER_AXIS_LEFTY || arg.axis == SDL_CONTROLLER_AXIS_RIGHTY)
++                mGlosCursorVelY = norm;
++            return;
++        }
++
++        SDL_ControllerAxisEvent scaledArg = arg;
++        scaledArg.value = static_cast<Sint16>(norm * 32767.0f);
++        mBindingsManager->controllerAxisMoved(scaledArg);
++        return;
++
+         mBindingsManager->controllerAxisMoved(arg);
+     }
+ }
