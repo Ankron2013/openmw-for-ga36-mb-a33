@@ -94,6 +94,7 @@ jobs:
         run: |
           python3 -c '
           import re
+
           wm_path = "src/apps/openmw/mwgui/windowmanagerimp.cpp"
           code = open(wm_path).read()
           pattern = r"(void\s+WindowManager::setCursorVisible\s*\(\s*bool\s+visible\s*\)\s*\{)"
@@ -101,7 +102,14 @@ jobs:
           new_code, count = re.subn(pattern, inject, code, count=1)
           assert count == 1, "WindowManager::setCursorVisible not found"
           open(wm_path, "w").write(new_code)
-          print("Patched WindowManager::setCursorVisible in windowmanagerimp.cpp")
+
+          cm_path = "src/apps/openmw/mwinput/controllermanager.cpp"
+          cm = open(cm_path).read()
+          assert "mGamepadGuiCursorEnabled(false)" in cm, "mGamepadGuiCursorEnabled(false) not found"
+          cm = cm.replace("mGamepadGuiCursorEnabled(false)", "mGamepadGuiCursorEnabled(true)")
+          cm = cm.replace("mGamepadGuiCursorEnabled = false;", "mGamepadGuiCursorEnabled = true;")
+          open(cm_path, "w").write(cm)
+          print("Enabled mGamepadGuiCursorEnabled=true and forced menu cursor visible!")
           '
 
       - name: Configure CMake for Allwinner A33 (Safe Cortex-A7 + NEON + GLES2)
