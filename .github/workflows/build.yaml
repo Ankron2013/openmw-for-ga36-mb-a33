@@ -89,7 +89,23 @@ jobs:
               open(dbg_path, "w").write(dbg_code + stub)
               print("Stubbed crashCatcherInstall in debugging.cpp")
           '
+
+      - name: Keep golden cursor visible in menus during gamepad use
+        run: |
+          python3 -c '
+          import re
+          wm_path = "src/apps/openmw/mwgui/windowmanagerimp.cpp"
+          code = open(wm_path).read()
+          pattern = r"(void\s+WindowManager::setCursorVisible\s*\(\s*bool\s+visible\s*\)\s*\{)"
+          inject = r"\1\n        if (isGuiMode())\n            visible = true;"
+          new_code, count = re.subn(pattern, inject, code, count=1)
+          assert count == 1, "WindowManager::setCursorVisible not found"
+          open(wm_path, "w").write(new_code)
+          print("Patched WindowManager::setCursorVisible in windowmanagerimp.cpp")
+          '
+
       - name: Configure CMake for Allwinner A33 (Safe Cortex-A7 + NEON + GLES2)
+
         run: |
           PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig \
           cmake -S src -B build -G Ninja \
