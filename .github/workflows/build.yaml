@@ -95,21 +95,32 @@ jobs:
           python3 -c '
           import re
 
+          # 1. Force MyGUI PointerManager visible in GUI mode inside windowmanagerimp.cpp
           wm_path = "src/apps/openmw/mwgui/windowmanagerimp.cpp"
-          code = open(wm_path).read()
-          pattern = r"(void\s+WindowManager::setCursorVisible\s*\(\s*bool\s+visible\s*\)\s*\{)"
-          inject = r"\1\n        if (isGuiMode())\n            visible = true;"
-          new_code, count = re.subn(pattern, inject, code, count=1)
-          assert count == 1, "WindowManager::setCursorVisible not found"
-          open(wm_path, "w").write(new_code)
+          wm = open(wm_path).read()
+          wm_new, n1 = re.subn(
+              r"MyGUI::PointerManager::getInstance\(\)\.setVisible\([^;]+\);",
+              "MyGUI::PointerManager::getInstance().setVisible(isGuiMode() || visible);",
+              wm
+          )
+          if n1 == 0:
+              wm_new, n1 = re.subn(
+                  r"(void\s+WindowManager::setCursorVisible\s*\(\s*bool\s+visible\s*\)\s*\{)",
+                  r"\1\n        if (isGuiMode()) visible = true;\n        MyGUI::PointerManager::getInstance().setVisible(visible);",
+                  wm,
+                  count=1
+              )
+          assert n1 > 0, "Could not patch PointerManager visibility in windowmanagerimp.cpp"
+          open(wm_path, "w").write(wm_new)
+          print(f"Patched windowmanagerimp.cpp ({n1} replacement(s))")
 
+          # 2. Enable mGuiCursorEnabled in controllermanager.cpp
           cm_path = "src/apps/openmw/mwinput/controllermanager.cpp"
           cm = open(cm_path).read()
-          assert "mGamepadGuiCursorEnabled(false)" in cm, "mGamepadGuiCursorEnabled(false) not found"
-          cm = cm.replace("mGamepadGuiCursorEnabled(false)", "mGamepadGuiCursorEnabled(true)")
-          cm = cm.replace("mGamepadGuiCursorEnabled = false;", "mGamepadGuiCursorEnabled = true;")
-          open(cm_path, "w").write(cm)
-          print("Enabled mGamepadGuiCursorEnabled=true and forced menu cursor visible!")
+          cm_new = cm.replace("mGuiCursorEnabled(false)", "mGuiCursorEnabled(true)")
+          cm_new = cm_new.replace("mGuiCursorEnabled = false;", "mGuiCursorEnabled = true;")
+          open(cm_path, "w").write(cm_new)
+          print("Patched mGuiCursorEnabled in controllermanager.cpp")
           '
 
       - name: Configure CMake for Allwinner A33 (Safe Cortex-A7 + NEON + GLES2)
