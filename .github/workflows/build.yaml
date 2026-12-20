@@ -95,14 +95,13 @@ jobs:
           python3 -c '
           import glob, re
 
-          # Force MyGUI::PointerManager visible whenever GUI mode is active across all mwinput & mwgui files
           patched = 0
           for path in glob.glob("src/apps/openmw/mwinput/*.cpp") + glob.glob("src/apps/openmw/mwgui/*.cpp"):
               code = open(path).read()
               if "PointerManager::getInstance().setVisible(" in code:
                   new_code, n = re.subn(
                       r"MyGUI::PointerManager::getInstance\(\)\.setVisible\(([^;]+)\);",
-                      r"MyGUI::PointerManager::getInstance().setVisible(MWBase::Environment::get().getWindowManager()->isGuiMode() ? true : (\1));",
+                      r"MyGUI::PointerManager::getInstance().setVisible((MWBase::Environment::get().getWindowManager() && MWBase::Environment::get().getWindowManager()->isGuiMode()) ? true : (\1));",
                       code
                   )
                   if n > 0:
