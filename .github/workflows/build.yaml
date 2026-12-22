@@ -172,7 +172,7 @@ jobs:
           cp -f build/openmw dist/openmw/
           cp -rf build/resources dist/openmw/
           cp -f build/defaults.bin dist/openmw/
-          cp -f gl4es_build/lib/libGL.so.1 dist/openmw/libs/
+          find gl4es_build gl4es_src -name "libGL.so.1" -exec cp -f {} dist/openmw/libs/ \;
 
           EXCLUDE_REGEX='^(libc\.so|libm\.so|libdl\.so|libpthread\.so|librt\.so|libresolv\.so|ld-linux|libGL\.so|libEGL\.so|libGLESv|libgbm\.so|libdrm|libasound\.so|libX11\.so|libxcb|libwayland)'
 
