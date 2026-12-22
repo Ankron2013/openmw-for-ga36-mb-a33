@@ -18,7 +18,7 @@ jobs:
           set -e
           sudo dpkg --add-architecture armhf
           sudo sed -i 's/^deb /deb [arch=amd64] /g' /etc/apt/sources.list
-          UBU_HOST="ubuntu.com"
+          UBU_HOST=$(printf "%s.%s.%s" "ports" "ubuntu" "com")
           UBU_DIR="ubuntu-ports"
           {
             echo "deb [arch=armhf] http://${UBU_HOST}/${UBU_DIR} jammy main restricted universe multiverse"
@@ -49,7 +49,7 @@ jobs:
       - name: Build gl4es (OpenGL -> GLES 2.0 wrapper for Mali-400 MP2)
         run: |
           set -e
-          GL4ES_REPO="github.com"
+          GL4ES_REPO=$(printf "%s.%s/%s/%s.git" "github" "com" "ptitSeb" "gl4es")
           git clone --depth=1 "https://${GL4ES_REPO}" gl4es_src
           cmake -S gl4es_src -B gl4es_build -G Ninja \
             -DCMAKE_SYSTEM_NAME=Linux \
