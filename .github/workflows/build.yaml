@@ -110,7 +110,7 @@ jobs:
                       {
                           sGlosCursor = MyGUI::Gui::getInstance().createWidget<MyGUI::ImageBox>(
                               "ImageBox", MyGUI::IntCoord(0, 0, 32, 32), MyGUI::Align::Default, "Popup");
-                          sGlosCursor->setImageTexture("textures\\tx_cursor.dds");
+                          sGlosCursor->setImageTexture("textures/tx_cursor.dds");
                           sGlosCursor->setNeedMouseFocus(false);
                       }
                       const MyGUI::IntPoint& mp = MyGUI::InputManager::getInstance().getMousePosition();
