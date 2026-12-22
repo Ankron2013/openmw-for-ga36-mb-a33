@@ -101,7 +101,7 @@ jobs:
           assert inc_target in code, "windowmanagerimp.hpp include not found"
           code = code.replace(inc_target, inc_inject, 1)
 
-          pattern = r"(void\s+WindowManager::onFrame\s*\(\s*float\s+dt\s*\)\s*\{)"
+          pattern = r"(void\s+WindowManager::update\s*\(\s*float\s+dt\s*\)\s*\{)"
           inject = r"""\1
                   static MyGUI::ImageBox* sGlosCursor = nullptr;
                   if (isGuiMode())
@@ -123,9 +123,9 @@ jobs:
                   }"""
 
           new_code, count = re.subn(pattern, inject, code, count=1)
-          assert count == 1, "WindowManager::onFrame not found in windowmanagerimp.cpp"
+          assert count == 1, "WindowManager::update not found in windowmanagerimp.cpp"
           open(wm_path, "w").write(new_code)
-          print("Injected visible Popup-layer golden cursor into WindowManager::onFrame!")
+          print("Injected visible Popup-layer golden cursor into WindowManager::update!")
           '
 
       - name: Configure CMake for Allwinner A33 (Safe Cortex-A7 + NEON + GLES2)
