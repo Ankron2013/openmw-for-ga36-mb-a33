@@ -110,7 +110,7 @@ jobs:
                       {
                           sGlosCursor = MyGUI::Gui::getInstance().createWidget<MyGUI::ImageBox>(
                               "ImageBox", MyGUI::IntCoord(0, 0, 32, 32), MyGUI::Align::Default, "Popup");
-                          sGlosCursor->setImageResource("ArrowPointerImage");
+                          sGlosCursor->setImageTexture("textures\\tx_cursor.dds");
                           sGlosCursor->setNeedMouseFocus(false);
                       }
                       const MyGUI::IntPoint& mp = MyGUI::InputManager::getInstance().getMousePosition();
@@ -123,9 +123,7 @@ jobs:
                   }"""
 
           new_code, count = re.subn(pattern, inject, code, count=1)
-          if count == 0:
-              sigs = re.findall(r"void\s+WindowManager::[A-Za-z0-9_]+\s*\([^)]*\)", code)
-              raise AssertionError(f"No match! Found signatures: {sigs[:25]}")
+          assert count == 1, "WindowManager::update not found in windowmanagerimp.cpp"
           open(wm_path, "w").write(new_code)
           print("Injected visible Popup-layer golden cursor into windowmanagerimp.cpp!")
           '
